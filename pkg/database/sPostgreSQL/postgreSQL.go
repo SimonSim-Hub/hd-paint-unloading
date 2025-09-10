@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	_ "github.com/lib/pq" // PostgreSQL 드라이버 임포트
+	"iotedge-unloading/pkg/common/sSystemLog"
 	"time"
 )
 
@@ -17,42 +18,61 @@ type DBConfig struct {
 }
 
 // NewDBClient 함수는 주어진 DBConfig를 사용하여 데이터베이스 클라이언트를 생성하고 초기화합니다.
-func NewDBClient(dbConfig DBConfig) (*sql.DB, error) {
-	connectionString := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		dbConfig.Host, dbConfig.Port, dbConfig.User, dbConfig.Password, dbConfig.DBName)
+func NewDBClient(dbConfig DBConfig) *sql.DB {
+	connectionString := fmt.Sprintf(
+		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		dbConfig.Host, dbConfig.Port, dbConfig.User, dbConfig.Password, dbConfig.DBName, dbConfig.SSLMode,
+	)
 
-	db, err := sql.Open("postgres", connectionString)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %v", err)
+	var db *sql.DB
+	var err error
+
+	for {
+		db, err = sql.Open("postgres", connectionString)
+		if err != nil {
+			sSystemLog.Errorf("[PostgreSQL] DB 오픈 실패. 재시도 중... 오류: %v", err)
+			time.Sleep(1 * time.Second)
+			continue
+		}
+
+		err = db.Ping()
+		if err != nil {
+			sSystemLog.Errorf("[PostgreSQL] DB 핑 실패. 재시도 중... 오류: %v", err)
+			db.Close()
+			time.Sleep(1 * time.Second)
+			continue
+		}
+
+		db.SetMaxOpenConns(25)
+		db.SetMaxIdleConns(25)
+		db.SetConnMaxLifetime(5 * time.Minute)
+
+		sSystemLog.Infof("[PostgreSQL] DB 연결 성공: %s:%s/%s", dbConfig.Host, dbConfig.Port, dbConfig.DBName)
+		break
 	}
 
-	// 커넥션 풀 설정
-	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(25)
-	db.SetConnMaxLifetime(5 * time.Minute)
-
-	return db, nil
+	return db
 }
 
-func CreateTable(config DBConfig, tableName string, queryString string) (*sql.DB, error) {
-	// 데이터베이스 연결 문자열 생성
-	connStr := fmt.Sprintf("host=%s port=%s user=%s dbname=%s sslmode=%s password=%s",
-		config.Host, config.Port, config.User, config.DBName, config.SSLMode, config.Password)
-
-	// 데이터베이스 연결
-	db, err := sql.Open("postgres", connStr)
+// 외부에서 만든 *sql.DB를 받아 테이블만 확인/생성
+func CreateTable(db *sql.DB, tableName string, queryString string) error {
+	var exists sql.NullString
+	query := fmt.Sprintf("SELECT to_regclass('public.%s');", tableName)
+	err := db.QueryRow(query).Scan(&exists)
 	if err != nil {
-		return nil, fmt.Errorf("데이터베이스 연결 실패: %v", err)
+		return fmt.Errorf("테이블 존재 여부 확인 실패: %v", err)
 	}
 
-	// 테이블 존재 여부 확인 및 생성
-	err = checkAndCreateTable(db, tableName, queryString)
-	if err != nil {
-		db.Close() // 테이블 생성 실패 시 연결 닫기
-		return nil, fmt.Errorf("데이터베이스 테이블 확인/생성 실패: %v", err)
+	if exists.Valid && exists.String == tableName {
+		return nil // 테이블이 이미 존재함
 	}
 
-	return db, nil
+	_, err = db.Exec(queryString)
+	if err != nil {
+		return fmt.Errorf("테이블 생성 실패: %v", err)
+	}
+
+	return nil
 }
 
 func checkAndCreateTable(db *sql.DB, tableName string, queryString string) error {

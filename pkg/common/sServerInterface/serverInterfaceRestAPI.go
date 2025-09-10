@@ -2,8 +2,8 @@ package sServerInterface
 
 import (
 	"encoding/json"
-	"iotedge-master/pkg/common/sConfig"
-	"iotedge-master/pkg/common/sSystemLog"
+	"iotedge-airblowing/pkg/common/sConfig"
+	"iotedge-airblowing/pkg/common/sSystemLog"
 	"net/http"
 	"strings"
 )

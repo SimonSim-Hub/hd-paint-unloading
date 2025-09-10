@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
-	"iotedge-master/pkg/common/sSystemLog"
+	"iotedge-airblowing/pkg/common/sSystemLog"
 	"sync"
 	"time"
 )

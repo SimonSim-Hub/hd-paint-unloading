@@ -3,12 +3,12 @@ package sDataLogger
 import (
 	"database/sql"
 	"fmt"
-	"iotedge-master/pkg/common/sConfig"
-	"iotedge-master/pkg/common/sSystemLog"
-	"iotedge-master/pkg/common/sUtil/convert"
-	timeUtil "iotedge-master/pkg/common/sUtil/time"
-	"iotedge-master/pkg/communication/sCommon"
-	"iotedge-master/pkg/database/sPostgreSQL"
+	"iotedge-unloading/pkg/common/sConfig"
+	"iotedge-unloading/pkg/common/sSystemLog"
+	"iotedge-unloading/pkg/common/sUtil/convert"
+	timeUtil "iotedge-unloading/pkg/common/sUtil/time"
+	"iotedge-unloading/pkg/communication/sCommon"
+	"iotedge-unloading/pkg/database/sPostgreSQL"
 	"sync"
 	"time"
 )
@@ -70,7 +70,6 @@ func initLoggerConnections(siteConfig *sConfig.SiteConfig, macAddress string) {
 	sSystemLog.Infof("데이터베이스 연결을 초기화 중입니다...")
 	dbConnections := make(map[string]*sql.DB)
 
-	// LoggerMaster 설정 파일에서 로거 마스터 목록을 읽어옵니다.
 	loggerMasters, err := sConfig.ReadLoggerMasterConfig()
 	if err != nil {
 		sSystemLog.Errorf("LoggerMaster 설정 파일 읽기 실패: %v", err)
@@ -83,7 +82,6 @@ func initLoggerConnections(siteConfig *sConfig.SiteConfig, macAddress string) {
 			continue
 		}
 
-		var db *sql.DB
 		dbConfig := sPostgreSQL.DBConfig{
 			Host:     loggerMaster.Server,
 			Port:     loggerMaster.Port,
@@ -92,6 +90,11 @@ func initLoggerConnections(siteConfig *sConfig.SiteConfig, macAddress string) {
 			DBName:   loggerMaster.Database,
 			SSLMode:  loggerMaster.SSLMode,
 		}
+
+		// ✅ 클라이언트 연결 (무한 재시도 내장)
+		db := sPostgreSQL.NewDBClient(dbConfig)
+
+		// ✅ 테이블 생성 쿼리 실행
 		tableName := loggerMaster.Table
 		queryString := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS public.%s
             (
@@ -104,21 +107,14 @@ func initLoggerConnections(siteConfig *sConfig.SiteConfig, macAddress string) {
                 value character varying COLLATE pg_catalog."default"
             );`, tableName)
 
-		// 무한 재시도 로직
-		for {
-			db, err = sPostgreSQL.CreateTable(dbConfig, tableName, queryString)
-			if err == nil {
-				sSystemLog.Infof("PostgreSQL 데이터베이스 연결 성공: %s", loggerMaster.Name)
-				break // 연결 성공 시 무한 루프 탈출
-			}
-			sSystemLog.Errorf("PostgreSQL 데이터베이스 연결 실패: %s, 재시도 중. 오류: %v", loggerMaster.Name, err)
-			time.Sleep(30 * time.Second) // 30초 대기 후 재시도
+		if err := sPostgreSQL.CreateTable(db, tableName, queryString); err != nil {
+			sSystemLog.Errorf("테이블 생성 실패: %v", err)
+			continue
 		}
 
-		if db != nil {
-			dbConnections[loggerMaster.Code] = db
-			handleLoggerMaster(siteConfig, macAddress, loggerMaster, dbConnections)
-		}
+		// ✅ 연결된 DB 등록 및 로깅 핸들러 시작
+		dbConnections[loggerMaster.Code] = db
+		handleLoggerMaster(siteConfig, macAddress, loggerMaster, dbConnections)
 	}
 
 	sSystemLog.Infof("모든 데이터베이스 연결 초기화 완료.")

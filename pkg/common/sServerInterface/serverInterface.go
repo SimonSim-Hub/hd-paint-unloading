@@ -2,7 +2,7 @@ package sServerInterface
 
 import (
 	"fmt"
-	"iotedge-master/pkg/common/sSystemLog"
+	"iotedge-airblowing/pkg/common/sSystemLog"
 	"os/exec"
 	"strings"
 	"sync"

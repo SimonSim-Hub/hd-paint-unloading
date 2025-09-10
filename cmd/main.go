@@ -1,24 +1,9 @@
-/*package main
-
-import (
-	"iotedge-mct/pkg/common/sInitApp"
-	"iotedge-mct/pkg/common/sSystemLog"
-)
-
-func main() {
-	sSystemLog.InitSystemLog()
-	sSystemLog.Infof("iotedge-master 프로그램 초기화 시작")
-
-	sInitApp.Init()
-}
-*/
-
 package main
 
 import (
 	"github.com/kardianos/service"
-	"iotedge-master/pkg/common/sInitApp"
-	"iotedge-master/pkg/common/sSystemLog"
+	"iotedge-unloading/pkg/common/sInitApp"
+	"iotedge-unloading/pkg/common/sSystemLog"
 	"log"
 	"os"
 	"path/filepath"
@@ -40,7 +25,7 @@ func (p *program) run() {
 	setWorkingDirectory()
 
 	sSystemLog.InitSystemLog()
-	sSystemLog.Infof("iotedge-master 프로그램 초기화 시작")
+	sSystemLog.Infof("iotedge-honing-client 프로그램 초기화 시작")
 
 	sInitApp.Init()
 }
@@ -48,15 +33,15 @@ func (p *program) run() {
 // Stop method is called when the service stops.
 func (p *program) Stop(s service.Service) error {
 	// Stop should not block. Return with a few seconds.
-	sSystemLog.Infof("iotedge-master 프로그램 종료")
+	sSystemLog.Infof("iotedge-honing-client 프로그램 종료")
 	return nil
 }
 
 func main() {
 	svcConfig := &service.Config{
-		Name:        "IoTEdgeMaster",
-		DisplayName: "IoT Edge Master Service",
-		Description: "Service for managing IoT Edge Master program.",
+		Name:        "IoTEdgeHoningClient",
+		DisplayName: "IoT Edge Honing Client Service",
+		Description: "Service for managing IoT Edge Honing Client program.",
 	}
 
 	prg := &program{}

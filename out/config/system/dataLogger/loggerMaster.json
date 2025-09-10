@@ -1,11 +1,11 @@
 [
   {
-    "name": "TAG_DATA_LOGGER_CHANGED",
+    "name": "UNLOADING_LOG_DATA",
     "code": "LM00001",
     "mode": "ValueChanged",
-    "interval": 2000,
+    "interval": 0,
     "type": "PostgreSQL",
-    "table": "iotedge_master_test_changed",
+    "table": "iotedge_unloading_log_data",
     "server": "127.0.0.1",
     "port": "5432",
     "database": "postgres",
@@ -13,20 +13,5 @@
     "id": "postgres",
     "password": "welcome1!",
     "enabled": true
-  },
-  {
-  "name": "TAG_DATA_LOGGER_INTERVAL",
-  "code": "LM00002", 
-  "mode": "Periodic",
-  "interval": 2000,
-  "type": "PostgreSQL",
-  "table": "iotedge_master_test_interval",
-  "server": "127.0.0.1",
-  "port": "5432",
-  "database": "postgres",
-  "sslMode": "disable",
-  "id": "postgres",
-  "password": "welcome1!",
-  "enabled": false
-}
+  }
 ]

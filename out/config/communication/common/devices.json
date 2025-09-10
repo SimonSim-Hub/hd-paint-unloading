@@ -1,1 +1,1 @@
-[{"name":"device_01","code":"D000001","enabled":true},{"name":"device_02","code":"D000002","enabled":true}]
+[{"name":"device_01","code":"D000001","enabled":true},{"name":"device_02","code":"D000002","enabled":false},{"name":"device_03","code":"D000003","enabled":true}]

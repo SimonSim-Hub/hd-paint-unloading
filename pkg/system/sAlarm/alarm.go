@@ -3,11 +3,10 @@ package sAlarm
 import (
 	"database/sql"
 	"fmt"
-	"iotedge-master/pkg/common/sConfig"
-	"iotedge-master/pkg/common/sSystemLog"
-	"iotedge-master/pkg/database/sPostgreSQL"
+	"iotedge-airblowing/pkg/common/sConfig"
+	"iotedge-airblowing/pkg/common/sSystemLog"
+	"iotedge-airblowing/pkg/database/sPostgreSQL"
 	"sync"
-	"time"
 )
 
 var (
@@ -106,7 +105,6 @@ func initializePostgresAlarmTable() {
 	sSystemLog.Infof("알람 PostgreSQL 데이터베이스 연결을 초기화 중입니다...")
 	dbConnections := make(map[string]*sql.DB)
 
-	// LoggerMaster 설정 파일에서 로거 마스터 목록을 읽어옵니다.
 	loggerMasters, err := sConfig.ReadLoggerMasterConfig()
 	if err != nil {
 		sSystemLog.Errorf("알람 LoggerMaster 설정 파일 읽기 실패: %v", err)
@@ -119,7 +117,7 @@ func initializePostgresAlarmTable() {
 			continue
 		}
 
-		var db *sql.DB
+		// ✅ DB 설정 정보 준비
 		dbConfig := sPostgreSQL.DBConfig{
 			Host:     loggerMaster.Server,
 			Port:     loggerMaster.Port,
@@ -128,37 +126,35 @@ func initializePostgresAlarmTable() {
 			DBName:   loggerMaster.Database,
 			SSLMode:  loggerMaster.SSLMode,
 		}
+
+		// ✅ 무한 재시도 내장된 DB 클라이언트 생성
+		db := sPostgreSQL.NewDBClient(dbConfig)
+
 		tableName := "iotedge_master_tag_alarm_data"
 		queryString := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS public.%s
-            (
-                otime timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-                site_code character varying COLLATE pg_catalog."default",
-                site_name character varying COLLATE pg_catalog."default",
-                mac character varying COLLATE pg_catalog."default",
-                code character varying COLLATE pg_catalog."default",
-                name character varying COLLATE pg_catalog."default",
-                alarm_type character varying COLLATE pg_catalog."default",
-                up_warning character varying COLLATE pg_catalog."default",
-                up_alarm character varying COLLATE pg_catalog."default",
-                down_warning character varying COLLATE pg_catalog."default",
-                down_alarm character varying COLLATE pg_catalog."default",
-                value character varying COLLATE pg_catalog."default"
-            );`, tableName)
+			(
+				otime timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+				site_code character varying COLLATE pg_catalog."default",
+				site_name character varying COLLATE pg_catalog."default",
+				mac character varying COLLATE pg_catalog."default",
+				code character varying COLLATE pg_catalog."default",
+				name character varying COLLATE pg_catalog."default",
+				alarm_type character varying COLLATE pg_catalog."default",
+				up_warning character varying COLLATE pg_catalog."default",
+				up_alarm character varying COLLATE pg_catalog."default",
+				down_warning character varying COLLATE pg_catalog."default",
+				down_alarm character varying COLLATE pg_catalog."default",
+				value character varying COLLATE pg_catalog."default"
+			);`, tableName)
 
-		// 무한 재시도 로직
-		for {
-			db, err = sPostgreSQL.CreateTable(dbConfig, tableName, queryString)
-			if err == nil {
-				sSystemLog.Infof("알람 PostgreSQL 데이터베이스 연결 성공: %s", loggerMaster.Name)
-				break // 연결 성공 시 무한 루프 탈출
-			}
-			sSystemLog.Errorf("알람 PostgreSQL 데이터베이스 연결 실패: %s, 재시도 중. 오류: %v", loggerMaster.Name, err)
-			time.Sleep(30 * time.Second) // 30초 대기 후 재시도
+		// ✅ 연결된 DB를 사용하여 테이블 생성 시도
+		if err := sPostgreSQL.CreateTable(db, tableName, queryString); err != nil {
+			sSystemLog.Errorf("알람 테이블 생성 실패: %v", err)
+			continue
 		}
 
-		if db != nil {
-			dbConnections[loggerMaster.Code] = db
-		}
+		sSystemLog.Infof("알람 PostgreSQL 데이터베이스 연결 및 테이블 생성 완료: %s", loggerMaster.Name)
+		dbConnections[loggerMaster.Code] = db
 	}
 
 	sSystemLog.Infof("알람 데이터베이스 연결 초기화 완료.")

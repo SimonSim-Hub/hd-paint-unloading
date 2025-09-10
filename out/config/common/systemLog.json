@@ -1,7 +1,8 @@
 {
   "level": "info",
   "path": "logs",
-  "Location": "Asia/Seoul",
+  "fileName": "iotedge-system.log",
+  "location": "Asia/Seoul",
   "maxSize": 10,
   "maxBackups": 10,
   "maxAge": 3,

@@ -3,7 +3,8 @@ package sCommon
 import (
 	"encoding/binary"
 	"fmt"
-	"iotedge-master/pkg/common/sConfig"
+	"iotedge-unloading/pkg/common/sConfig"
+	"iotedge-unloading/pkg/common/sSystemLog"
 	"math"
 	"strings"
 	"sync"
@@ -32,9 +33,36 @@ func GetRegisterLength(tag sConfig.Tag) int {
 		readLength = 8 // double 유형은 8바이트를 사용합니다.
 	case "string":
 		readLength = int(tag.Length) / 2 // 스트링의 경우, 태그에서 정의된 길이를 그대로 사용합니다.
+	case "ascii":
+		readLength = int(math.Ceil(float64(tag.Length) / 2.0)) // ASCII는 1바이트, 레지스터당 2바이트
+	case "unicode":
+		readLength = int(math.Ceil(float64(tag.Length) / 2.0)) // 유니코드도 2바이트 기준
 	}
 
 	return readLength
+}
+
+// GetByteCountForType 함수는 주어진 데이터 타입과 길이를 기반으로 해당 타입을 처리하는 데 필요한 바이트 수를 반환합니다.
+func GetByteCountForType(dataType string, length int) int {
+	switch strings.ToLower(dataType) {
+	case "bool":
+		return 2 // Modbus에서 bool도 1레지스터로 처리 (2바이트)
+	case "int16", "uint16":
+		return 2
+	case "int32", "uint32", "float":
+		return 4
+	case "double":
+		return 8
+	case "ascii":
+		return length // ASCII는 1바이트 문자
+	case "unicode":
+		return length // 길이 = 바이트 수 (길이가 10이면 10바이트 = 5문자)
+	case "string":
+		return length
+	default:
+		sSystemLog.Warnf("⚠️ 알 수 없는 데이터 타입: '%s' → 기본값 2바이트 사용", dataType)
+		return 2
+	}
 }
 
 // GetMCProtocolRegisterLength 주어진 태그 타입에 따른 MC Protocol에서의 레지스터 길이를 반환합니다.
@@ -81,7 +109,7 @@ func SwapBytes(data []byte) ([]byte, error) {
 
 // ConvertBytesToTagType  바이트 배열을 특정 데이터 타입으로 변환합니다.
 func ConvertBytesToTagType(bytes []byte, dataType string) (interface{}, error) {
-	dataType = strings.ToLower(dataType) // 입력 데이터 타입을 소문자로 변환
+	dataType = strings.ToLower(dataType)
 
 	switch dataType {
 	case "bool":
@@ -89,53 +117,64 @@ func ConvertBytesToTagType(bytes []byte, dataType string) (interface{}, error) {
 			return false, fmt.Errorf("잘못된 바이트 길이")
 		}
 		value := int16(binary.BigEndian.Uint16(bytes))
-		byteValue := false
-		if value == 1 {
-			byteValue = true
-		}
-		return byteValue, nil
+		return value == 1, nil
+
 	case "int8":
 		return int8(bytes[0]), nil
+
 	case "uint8":
 		return bytes[0], nil
+
 	case "int16":
 		if len(bytes) < 2 {
 			return 0, fmt.Errorf("잘못된 바이트 길이 %s", dataType)
 		}
-		val := int16(binary.BigEndian.Uint16(bytes))
-		return val, nil
+		return int16(binary.BigEndian.Uint16(bytes)), nil
+
 	case "uint16":
 		if len(bytes) < 2 {
 			return 0, fmt.Errorf("잘못된 바이트 길이 %s", dataType)
 		}
-		val := binary.BigEndian.Uint16(bytes)
-		return val, nil
+		return binary.BigEndian.Uint16(bytes), nil
+
 	case "int32":
 		if len(bytes) < 4 {
 			return 0, fmt.Errorf("잘못된 바이트 길이 %s", dataType)
 		}
-		val := int32(binary.BigEndian.Uint32(bytes))
-		return val, nil
+		return int32(binary.BigEndian.Uint32(bytes)), nil
+
 	case "uint32":
 		if len(bytes) < 4 {
 			return 0, fmt.Errorf("잘못된 바이트 길이 %s", dataType)
 		}
-		val := binary.BigEndian.Uint32(bytes)
-		return val, nil
+		return binary.BigEndian.Uint32(bytes), nil
+
 	case "float":
 		if len(bytes) < 4 {
 			return 0, fmt.Errorf("잘못된 바이트 길이 %s", dataType)
 		}
-		val := math.Float32frombits(binary.BigEndian.Uint32(bytes))
-		return val, nil
+		return math.Float32frombits(binary.BigEndian.Uint32(bytes)), nil
+
 	case "double":
 		if len(bytes) < 8 {
 			return 0, fmt.Errorf("잘못된 바이트 길이 %s", dataType)
 		}
-		val := math.Float64frombits(binary.BigEndian.Uint64(bytes))
-		return val, nil
+		return math.Float64frombits(binary.BigEndian.Uint64(bytes)), nil
+
 	case "string":
 		return string(bytes), nil
+
+	case "unicode":
+		if len(bytes)%2 != 0 {
+			return "", fmt.Errorf("유니코드 바이트 길이가 홀수입니다: %d", len(bytes))
+		}
+		runes := []rune{}
+		for i := 0; i < len(bytes); i += 2 {
+			r := binary.BigEndian.Uint16(bytes[i : i+2])
+			runes = append(runes, rune(r))
+		}
+		return string(runes), nil
+
 	default:
 		return 0, fmt.Errorf("지원되지 않는 데이터 유형: %s", dataType)
 	}
